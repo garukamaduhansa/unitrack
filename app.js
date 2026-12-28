@@ -91,44 +91,42 @@ const todayStr = () => new Date().toISOString().slice(0, 10);
 document.documentElement.setAttribute("data-theme", localStorage.getItem("theme") || "dark");
 medicalCountsPresentEl.checked = localStorage.getItem("medAsPresent") !== "false";
 
-themeToggle.addEventListener("click", () => {
+themeToggle?.addEventListener("click", () => {
   const next = document.documentElement.getAttribute("data-theme") === "dark" ? "light" : "dark";
   document.documentElement.setAttribute("data-theme", next);
   localStorage.setItem("theme", next);
 });
 
-togglePassword.addEventListener("click", () => {
+togglePassword?.addEventListener("click", () => {
   const isPwd = passwordInput.type === "password";
   passwordInput.type = isPwd ? "text" : "password";
   togglePassword.textContent = isPwd ? "🙈" : "👁";
 });
 
-medicalCountsPresentEl.addEventListener("change", () => {
+medicalCountsPresentEl?.addEventListener("change", () => {
   localStorage.setItem("medAsPresent", String(medicalCountsPresentEl.checked));
   renderSubjects();
 });
 
-tabLogin.addEventListener("click", () => {
+tabLogin?.addEventListener("click", () => {
   isRegisterMode = false;
   tabLogin.classList.add("active");
-  tabRegister.classList.remove("active");
+  tabRegister?.classList.remove("active");
   authSubmitBtn.textContent = "Login to UniTrack";
   authError.textContent = "";
 });
 
-tabRegister.addEventListener("click", () => {
+tabRegister?.addEventListener("click", () => {
   isRegisterMode = true;
   tabRegister.classList.add("active");
-  tabLogin.classList.remove("active");
+  tabLogin?.classList.remove("active");
   authSubmitBtn.textContent = "Create UniTrack Account";
   authError.textContent = "";
 });
 
 function formatAuthError(err) {
   const code = err?.code || "";
-  if (code === "auth/api-key-not-valid") {
-    return "Invalid Firebase API key. Check firebaseConfig in app.js.";
-  }
+  if (code === "auth/api-key-not-valid") return "Invalid Firebase API key. Check firebaseConfig in app.js.";
   if (code === "auth/email-already-in-use") return "This email is already registered. Try Login.";
   if (code === "auth/invalid-credential" || code === "auth/wrong-password" || code === "auth/user-not-found") {
     return "Invalid email or password.";
@@ -137,7 +135,7 @@ function formatAuthError(err) {
   return (err?.message || "Authentication failed.").replace("Firebase: ", "");
 }
 
-authForm.addEventListener("submit", async (e) => {
+authForm?.addEventListener("submit", async (e) => {
   e.preventDefault();
   authError.textContent = "";
   authSubmitBtn.disabled = true;
@@ -158,12 +156,12 @@ authForm.addEventListener("submit", async (e) => {
   }
 });
 
-logoutBtn.addEventListener("click", () => signOut(auth));
+logoutBtn?.addEventListener("click", () => signOut(auth));
 
-openAddModal.addEventListener("click", () => subjectModal.classList.remove("hidden"));
-closeModal.addEventListener("click", () => subjectModal.classList.add("hidden"));
-cancelModal.addEventListener("click", () => subjectModal.classList.add("hidden"));
-closeHistoryModal.addEventListener("click", () => {
+openAddModal?.addEventListener("click", () => subjectModal.classList.remove("hidden"));
+closeModal?.addEventListener("click", () => subjectModal.classList.add("hidden"));
+cancelModal?.addEventListener("click", () => subjectModal.classList.add("hidden"));
+closeHistoryModal?.addEventListener("click", () => {
   historyModal.classList.add("hidden");
   if (unsubscribeLogs) {
     unsubscribeLogs();
@@ -172,7 +170,7 @@ closeHistoryModal.addEventListener("click", () => {
   activeHistorySubject = null;
 });
 
-subjectForm.addEventListener("submit", async (e) => {
+subjectForm?.addEventListener("submit", async (e) => {
   e.preventDefault();
   if (!currentUser) return;
   const code = document.getElementById("subCode").value.trim();
@@ -286,7 +284,7 @@ function renderHistoryList(subId, logs) {
   });
 }
 
-logForm.addEventListener("submit", async (e) => {
+logForm?.addEventListener("submit", async (e) => {
   e.preventDefault();
   if (!activeHistorySubject) return;
   await addAttendanceLog(
@@ -439,10 +437,3 @@ onAuthStateChanged(auth, (user) => {
     userArea.classList.add("hidden");
   }
 });
-```[cite: 6]
-
----
-
-### Check කරන විදිහ
-* `index.html`, `style.css`, `app.js` 3ම එකම folder එකේ Save කරලා **VS Code Live Server** එකෙන් open කරන්න (`index.html` double-click කරන්න එපා).
-* Browser එකේ **Ctrl+Shift+R** ඔබලා **Sign Up** click කරලා account එකක් හදලා බලන්න.
