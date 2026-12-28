@@ -1,22 +1,6 @@
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
-import {
-  getAuth,
-  onAuthStateChanged,
-  signInWithEmailAndPassword,
-  createUserWithEmailAndPassword,
-  signOut
-} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
-import {
-  getFirestore,
-  collection,
-  addDoc,
-  deleteDoc,
-  doc,
-  onSnapshot,
-  query,
-  orderBy,
-  getDocs
-} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+import { getAuth, onAuthStateChanged, signInWithEmailAndPassword, createUserWithEmailAndPassword, signOut } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
+import { getFirestore, collection, addDoc, deleteDoc, doc, onSnapshot, query, orderBy, getDocs } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 
 const firebaseConfig = {
   apiKey: "AIzaSyCakEbU64_4sMhEA28_0ZVZLEuiB9s0G_o",
@@ -32,410 +16,188 @@ const app = initializeApp(firebaseConfig);
 const auth = getAuth(app);
 const db = getFirestore(app);
 
-const themeToggle = document.getElementById("themeToggle");
-const authSection = document.getElementById("authSection");
-const appSection = document.getElementById("appSection");
-const userArea = document.getElementById("userArea");
-const userEmail = document.getElementById("userEmail");
-const logoutBtn = document.getElementById("logoutBtn");
-const tabLogin = document.getElementById("tabLogin");
-const tabRegister = document.getElementById("tabRegister");
-const authForm = document.getElementById("authForm");
-const authSubmitBtn = document.getElementById("authSubmitBtn");
-const authError = document.getElementById("authError");
-const passwordInput = document.getElementById("passwordInput");
-const togglePassword = document.getElementById("togglePassword");
+const $ = (id) => document.getElementById(id);
+const esc = (s = "") => String(s).replace(/[&<>"']/g, (m) => ({ "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;" }[m]));
+const today = () => new Date().toISOString().slice(0, 10);
 
-const overallPctEl = document.getElementById("overallPct");
-const totalSubjectsEl = document.getElementById("totalSubjects");
-const belowTargetEl = document.getElementById("belowTarget");
-const subjectsGrid = document.getElementById("subjectsGrid");
-const emptyState = document.getElementById("emptyState");
-const medicalCountsPresentEl = document.getElementById("medicalCountsPresent");
-
-const subjectModal = document.getElementById("subjectModal");
-const openAddModal = document.getElementById("openAddModal");
-const closeModal = document.getElementById("closeModal");
-const cancelModal = document.getElementById("cancelModal");
-const subjectForm = document.getElementById("subjectForm");
-
-const historyModal = document.getElementById("historyModal");
-const historyTitle = document.getElementById("historyTitle");
-const closeHistoryModal = document.getElementById("closeHistoryModal");
-const logForm = document.getElementById("logForm");
-const logDate = document.getElementById("logDate");
-const logStatus = document.getElementById("logStatus");
-const logNote = document.getElementById("logNote");
-const historyList = document.getElementById("historyList");
-
-let isRegisterMode = false;
-let currentUser = null;
-let unsubscribeSubjects = null;
-let unsubscribeLogs = null;
-const logListeners = new Map();
-let activeHistorySubject = null;
-let subjectsCache = [];
-const logsBySubject = new Map();
-
-const escapeHtml = (str = "") =>
-  String(str).replace(/[&<>"']/g, (m) => ({
-    "&": "&amp;",
-    "<": "&lt;",
-    ">": "&gt;",
-    '"': "&quot;",
-    "'": "&#39;"
-  }[m]));
-
-const todayStr = () => new Date().toISOString().slice(0, 10);
+let isRegister = false, currentUser = null, unsubSubs = null, unsubLogs = null, activeSub = null, subs = [];
+const logUnsubs = new Map(), logsMap = new Map();
 
 document.documentElement.setAttribute("data-theme", localStorage.getItem("theme") || "dark");
-if (medicalCountsPresentEl) {
-  medicalCountsPresentEl.checked = localStorage.getItem("medAsPresent") !== "false";
-}
+if ($("medicalCountsPresent")) $("medicalCountsPresent").checked = localStorage.getItem("medAsPresent") !== "false";
 
-themeToggle?.addEventListener("click", () => {
+$("themeToggle")?.addEventListener("click", () => {
   const next = document.documentElement.getAttribute("data-theme") === "dark" ? "light" : "dark";
   document.documentElement.setAttribute("data-theme", next);
   localStorage.setItem("theme", next);
 });
 
-togglePassword?.addEventListener("click", () => {
-  const isPwd = passwordInput.type === "password";
-  passwordInput.type = isPwd ? "text" : "password";
-  togglePassword.textContent = isPwd ? "🙈" : "👁";
+$("togglePassword")?.addEventListener("click", () => {
+  const inp = $("passwordInput");
+  inp.type = inp.type === "password" ? "text" : "password";
 });
 
-medicalCountsPresentEl?.addEventListener("change", () => {
-  localStorage.setItem("medAsPresent", String(medicalCountsPresentEl.checked));
-  renderSubjects();
+$("medicalCountsPresent")?.addEventListener("change", () => {
+  localStorage.setItem("medAsPresent", String($("medicalCountsPresent").checked));
+  render();
 });
 
-tabLogin?.addEventListener("click", () => {
-  isRegisterMode = false;
-  tabLogin.classList.add("active");
-  tabRegister?.classList.remove("active");
-  authSubmitBtn.textContent = "Login to UniTrack";
-  authError.textContent = "";
-});
+$("tabLogin")?.addEventListener("click", () => { isRegister = false; $("tabLogin").classList.add("active"); $("tabRegister")?.classList.remove("active"); $("authSubmitBtn").textContent = "Login to UniTrack"; $("authError").textContent = ""; });
+$("tabRegister")?.addEventListener("click", () => { isRegister = true; $("tabRegister").classList.add("active"); $("tabLogin")?.classList.remove("active"); $("authSubmitBtn").textContent = "Create UniTrack Account"; $("authError").textContent = ""; });
 
-tabRegister?.addEventListener("click", () => {
-  isRegisterMode = true;
-  tabRegister.classList.add("active");
-  tabLogin?.classList.remove("active");
-  authSubmitBtn.textContent = "Create UniTrack Account";
-  authError.textContent = "";
-});
-
-function formatAuthError(err) {
-  const code = err?.code || "";
-  if (code === "auth/api-key-not-valid") return "Invalid Firebase API key. Check firebaseConfig in app.js.";
-  if (code === "auth/email-already-in-use") return "This email is already registered. Try Login.";
-  if (code === "auth/invalid-credential" || code === "auth/wrong-password" || code === "auth/user-not-found") {
-    return "Invalid email or password.";
-  }
-  if (code === "auth/weak-password") return "Password must be at least 6 characters.";
-  return (err?.message || "Authentication failed.").replace("Firebase: ", "");
-}
-
-authForm?.addEventListener("submit", async (e) => {
+$("authForm")?.addEventListener("submit", async (e) => {
   e.preventDefault();
-  authError.textContent = "";
-  authSubmitBtn.disabled = true;
-  const email = document.getElementById("emailInput").value.trim();
-  const password = passwordInput.value;
-
+  $("authError").textContent = "";
+  $("authSubmitBtn").disabled = true;
+  const email = $("emailInput").value.trim(), pass = $("passwordInput").value;
   try {
-    if (isRegisterMode) {
-      await createUserWithEmailAndPassword(auth, email, password);
-    } else {
-      await signInWithEmailAndPassword(auth, email, password);
-    }
-    authForm.reset();
+    if (isRegister) await createUserWithEmailAndPassword(auth, email, pass);
+    else await signInWithEmailAndPassword(auth, email, pass);
+    $("authForm").reset();
   } catch (err) {
-    authError.textContent = formatAuthError(err);
-  } finally {
-    authSubmitBtn.disabled = false;
-  }
+    $("authError").textContent = (err?.message || "Auth failed").replace("Firebase: ", "");
+  } finally { $("authSubmitBtn").disabled = false; }
 });
 
-logoutBtn?.addEventListener("click", () => signOut(auth));
+$("logoutBtn")?.addEventListener("click", () => signOut(auth));
+$("openAddModal")?.addEventListener("click", () => $("subjectModal").classList.remove("hidden"));
+$("closeModal")?.addEventListener("click", () => $("subjectModal").classList.add("hidden"));
+$("cancelModal")?.addEventListener("click", () => $("subjectModal").classList.add("hidden"));
+$("closeHistoryModal")?.addEventListener("click", () => { $("historyModal").classList.add("hidden"); unsubLogs?.(); unsubLogs = null; activeSub = null; });
 
-openAddModal?.addEventListener("click", () => subjectModal.classList.remove("hidden"));
-closeModal?.addEventListener("click", () => subjectModal.classList.add("hidden"));
-cancelModal?.addEventListener("click", () => subjectModal.classList.add("hidden"));
-closeHistoryModal?.addEventListener("click", () => {
-  historyModal.classList.add("hidden");
-  if (unsubscribeLogs) {
-    unsubscribeLogs();
-    unsubscribeLogs = null;
-  }
-  activeHistorySubject = null;
-});
-
-subjectForm?.addEventListener("submit", async (e) => {
+$("subjectForm")?.addEventListener("submit", async (e) => {
   e.preventDefault();
   if (!currentUser) return;
-  const code = document.getElementById("subCode").value.trim();
-  const name = document.getElementById("subName").value.trim();
-  const target = Math.min(100, Math.max(1, Number(document.getElementById("subTarget").value) || 80));
-
   await addDoc(collection(db, "users", currentUser.uid, "subjects"), {
-    code,
-    name,
-    target,
+    code: $("subCode").value.trim(),
+    name: $("subName").value.trim(),
+    target: Math.min(100, Math.max(1, Number($("subTarget").value) || 80)),
     createdAt: Date.now()
   });
-
-  subjectForm.reset();
-  document.getElementById("subTarget").value = "80";
-  subjectModal.classList.add("hidden");
+  $("subjectForm").reset();
+  $("subTarget").value = "80";
+  $("subjectModal").classList.add("hidden");
 });
 
-async function addAttendanceLog(subjectId, status, date = todayStr(), note = "") {
-  if (!currentUser) return;
-  await addDoc(collection(db, "users", currentUser.uid, "subjects", subjectId, "logs"), {
-    status,
-    date,
-    note: note.trim(),
-    createdAt: Date.now()
-  });
-}
+const addLog = (subId, status, date = today(), note = "") =>
+  currentUser && addDoc(collection(db, "users", currentUser.uid, "subjects", subId, "logs"), { status, date, note: note.trim(), createdAt: Date.now() });
 
-function computeStats(logs) {
-  const medAsPresent = medicalCountsPresentEl?.checked ?? true;
-  let present = 0;
-  let total = 0;
-
-  for (const log of logs) {
-    if (log.status === "present") {
-      present++;
-      total++;
-    } else if (log.status === "absent") {
-      total++;
-    } else if (log.status === "medical" && medAsPresent) {
-      present++;
-      total++;
-    }
+const stats = (logs) => {
+  const med = $("medicalCountsPresent")?.checked ?? true;
+  let present = 0, total = 0;
+  for (const l of logs) {
+    if (l.status === "present") { present++; total++; }
+    else if (l.status === "absent") total++;
+    else if (l.status === "medical" && med) { present++; total++; }
   }
   return { present, total };
-}
+};
 
-function getStatusHint(present, total, target) {
-  if (total === 0) return "No countable classes logged yet.";
-  const ratio = target / 100;
-  const currentPct = (present / total) * 100;
-
-  if (currentPct >= target) {
-    const safeBunks = Math.floor(present / ratio - total);
-    return safeBunks > 0
-      ? `Safe: you can miss ${safeBunks} more class${safeBunks > 1 ? "es" : ""}.`
-      : "Right on the edge. Attend the next class.";
+const hint = (p, t, target) => {
+  if (!t) return "No countable classes logged yet.";
+  const r = target / 100;
+  if ((p / t) * 100 >= target) {
+    const b = Math.floor(p / r - t);
+    return b > 0 ? `Safe: you can miss ${b} more class${b > 1 ? "es" : ""}.` : "Right on the edge.";
   }
-
-  const needed = Math.ceil((ratio * total - present) / (1 - ratio));
-  return `Attend next ${needed} class${needed > 1 ? "es" : ""} in a row to reach ${target}%.`;
-}
+  const n = Math.ceil((r * t - p) / (1 - r));
+  return `Attend next ${n} class${n > 1 ? "es" : ""} to reach ${target}%.`;
+};
 
 function openHistory(sub) {
-  activeHistorySubject = sub;
-  historyTitle.textContent = `${sub.code} — History`;
-  logDate.value = todayStr();
-  logStatus.value = "present";
-  logNote.value = "";
-  historyModal.classList.remove("hidden");
-
-  if (unsubscribeLogs) unsubscribeLogs();
-  const q = query(
-    collection(db, "users", currentUser.uid, "subjects", sub.id, "logs"),
-    orderBy("createdAt", "desc")
-  );
-  unsubscribeLogs = onSnapshot(q, (snap) => {
+  activeSub = sub;
+  $("historyTitle").textContent = `${sub.code} — History`;
+  $("logDate").value = today();
+  $("logStatus").value = "present";
+  $("logNote").value = "";
+  $("historyModal").classList.remove("hidden");
+  unsubLogs?.();
+  unsubLogs = onSnapshot(query(collection(db, "users", currentUser.uid, "subjects", sub.id, "logs"), orderBy("createdAt", "desc")), (snap) => {
     const logs = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
-    logsBySubject.set(sub.id, logs);
-    renderHistoryList(sub.id, logs);
-    renderSubjects();
+    logsMap.set(sub.id, logs);
+    $("historyList").innerHTML = logs.length ? logs.map((l) => `<div class="history-item"><div><span class="badge ${esc(l.status)}">${esc(l.status)}</span><strong>${esc(l.date)}</strong>${l.note ? ` — ${esc(l.note)}` : ""}</div><button class="btn btn-delete btn-sm" data-id="${esc(l.id)}">✕</button></div>`).join("") : `<p class="muted">No logs recorded yet.</p>`;
+    $("historyList").querySelectorAll("[data-id]").forEach((btn) => btn.addEventListener("click", () => deleteDoc(doc(db, "users", currentUser.uid, "subjects", sub.id, "logs", btn.dataset.id))));
+    render();
   });
 }
 
-function renderHistoryList(subId, logs) {
-  if (!logs.length) {
-    historyList.innerHTML = `<p class="muted">No logs recorded yet.</p>`;
-    return;
-  }
-  historyList.innerHTML = logs
-    .map(
-      (l) => `
-      <div class="history-item">
-        <div>
-          <span class="badge ${escapeHtml(l.status)}">${escapeHtml(l.status)}</span>
-          <strong>${escapeHtml(l.date)}</strong>
-          ${l.note ? `<span class="muted"> — ${escapeHtml(l.note)}</span>` : ""}
-        </div>
-        <button class="btn btn-delete btn-sm" data-log-id="${escapeHtml(l.id)}">✕</button>
-      </div>
-    `
-    )
-    .join("");
-
-  historyList.querySelectorAll("[data-log-id]").forEach((btn) => {
-    btn.addEventListener("click", async () => {
-      await deleteDoc(
-        doc(db, "users", currentUser.uid, "subjects", subId, "logs", btn.dataset.logId)
-      );
-    });
-  });
-}
-
-logForm?.addEventListener("submit", async (e) => {
+$("logForm")?.addEventListener("submit", async (e) => {
   e.preventDefault();
-  if (!activeHistorySubject) return;
-  await addAttendanceLog(
-    activeHistorySubject.id,
-    logStatus.value,
-    logDate.value,
-    logNote.value
-  );
-  logNote.value = "";
+  if (!activeSub) return;
+  await addLog(activeSub.id, $("logStatus").value, $("logDate").value, $("logNote").value);
+  $("logNote").value = "";
 });
 
-function renderSubjects() {
-  subjectsGrid.innerHTML = "";
-  emptyState.classList.toggle("hidden", subjectsCache.length > 0);
-  totalSubjectsEl.textContent = subjectsCache.length;
+function render() {
+  const grid = $("subjectsGrid");
+  grid.innerHTML = "";
+  $("emptyState").classList.toggle("hidden", subs.length > 0);
+  $("totalSubjects").textContent = subs.length;
+  let sp = 0, st = 0, lowCnt = 0;
 
-  let sumPresent = 0;
-  let sumTotal = 0;
-  let belowCount = 0;
-
-  subjectsCache.forEach((sub) => {
-    const logs = logsBySubject.get(sub.id) || [];
-    const { present, total } = computeStats(logs);
-    sumPresent += present;
-    sumTotal += total;
-
-    const pct = total > 0 ? Math.round((present / total) * 100) : 0;
-    const isLow = total > 0 && pct < sub.target;
-    if (isLow) belowCount++;
+  subs.forEach((sub) => {
+    const logs = logsMap.get(sub.id) || [];
+    const { present, total } = stats(logs);
+    sp += present; st += total;
+    const pct = total ? Math.round((present / total) * 100) : 0;
+    const low = total > 0 && pct < sub.target;
+    if (low) lowCnt++;
 
     const card = document.createElement("div");
     card.className = "subject-card glass";
     card.innerHTML = `
-      <div class="subject-top">
-        <div>
-          <div class="sub-code">${escapeHtml(sub.code)}</div>
-          <div class="sub-name">${escapeHtml(sub.name)}</div>
-        </div>
-        <div class="pct-badge ${isLow ? "danger-text" : "success-text"}">${pct}%</div>
-      </div>
-      <div class="progress-track">
-        <div class="progress-fill ${isLow ? "low" : ""}" style="width: ${pct}%"></div>
-      </div>
-      <div class="sub-meta">
-        <span>Counted: ${present} / ${total}</span>
-        <span>Target: ${sub.target}%</span>
-      </div>
-      <div class="sub-hint">${escapeHtml(getStatusHint(present, total, sub.target))}</div>
+      <div class="subject-top"><div><div class="sub-code">${esc(sub.code)}</div><div class="sub-name">${esc(sub.name)}</div></div><div class="pct-badge ${low ? "danger-text" : "success-text"}">${pct}%</div></div>
+      <div class="progress-track"><div class="progress-fill ${low ? "low" : ""}" style="width:${pct}%"></div></div>
+      <div class="sub-meta"><span>Counted: ${present} / ${total}</span><span>Target: ${sub.target}%</span></div>
+      <div class="sub-hint">${esc(hint(present, total, sub.target))}</div>
       <div class="sub-actions-4">
-        <button class="btn btn-present btn-sm" data-action="present">+ P</button>
-        <button class="btn btn-absent btn-sm" data-action="absent">+ A</button>
-        <button class="btn btn-medical btn-sm" data-action="medical">+ M</button>
-        <button class="btn btn-delete btn-sm" data-action="delete" title="Delete">✕</button>
+        <button class="btn btn-present btn-sm" data-a="present">+ P</button>
+        <button class="btn btn-absent btn-sm" data-a="absent">+ A</button>
+        <button class="btn btn-medical btn-sm" data-a="medical">+ M</button>
+        <button class="btn btn-delete btn-sm" data-a="del">✕</button>
       </div>
       <div class="sub-secondary">
-        <button class="btn btn-outline btn-sm" data-action="history">History (${logs.length})</button>
-        <button class="btn btn-outline btn-sm" data-action="undo" ${logs.length ? "" : "disabled"}>Undo Last</button>
-      </div>
-    `;
+        <button class="btn btn-outline btn-sm" data-a="hist">History (${logs.length})</button>
+        <button class="btn btn-outline btn-sm" data-a="undo" ${logs.length ? "" : "disabled"}>Undo Last</button>
+      </div>`;
 
-    card.querySelector('[data-action="present"]').addEventListener("click", () =>
-      addAttendanceLog(sub.id, "present")
-    );
-    card.querySelector('[data-action="absent"]').addEventListener("click", () =>
-      addAttendanceLog(sub.id, "absent")
-    );
-    card.querySelector('[data-action="medical"]').addEventListener("click", () =>
-      addAttendanceLog(sub.id, "medical")
-    );
-    card.querySelector('[data-action="history"]').addEventListener("click", () => openHistory(sub));
-    card.querySelector('[data-action="undo"]').addEventListener("click", async () => {
-      const latest = logsBySubject.get(sub.id)?.[0];
-      if (!latest) return;
-      await deleteDoc(doc(db, "users", currentUser.uid, "subjects", sub.id, "logs", latest.id));
-    });
-    card.querySelector('[data-action="delete"]').addEventListener("click", async () => {
-      if (!confirm(`Delete ${sub.code} and all its logs?`)) return;
-      const logSnap = await getDocs(collection(db, "users", currentUser.uid, "subjects", sub.id, "logs"));
-      await Promise.all(logSnap.docs.map((d) => deleteDoc(d.ref)));
+    card.querySelector('[data-a="present"]').onclick = () => addLog(sub.id, "present");
+    card.querySelector('[data-a="absent"]').onclick = () => addLog(sub.id, "absent");
+    card.querySelector('[data-a="medical"]').onclick = () => addLog(sub.id, "medical");
+    card.querySelector('[data-a="hist"]').onclick = () => openHistory(sub);
+    card.querySelector('[data-a="undo"]').onclick = async () => { const latest = logsMap.get(sub.id)?.[0]; if (latest) await deleteDoc(doc(db, "users", currentUser.uid, "subjects", sub.id, "logs", latest.id)); };
+    card.querySelector('[data-a="del"]').onclick = async () => {
+      if (!confirm(`Delete ${sub.code}?`)) return;
+      const snap = await getDocs(collection(db, "users", currentUser.uid, "subjects", sub.id, "logs"));
+      await Promise.all(snap.docs.map((d) => deleteDoc(d.ref)));
       await deleteDoc(doc(db, "users", currentUser.uid, "subjects", sub.id));
-    });
-
-    subjectsGrid.appendChild(card);
+    };
+    grid.appendChild(card);
   });
 
-  const overall = sumTotal > 0 ? Math.round((sumPresent / sumTotal) * 100) : 0;
-  overallPctEl.textContent = `${overall}%`;
-  belowTargetEl.textContent = belowCount;
+  $("overallPct").textContent = `${st ? Math.round((sp / st) * 100) : 0}%`;
+  $("belowTarget").textContent = lowCnt;
 }
 
-function syncLogListeners(uid, subjects) {
-  const activeIds = new Set(subjects.map((s) => s.id));
-
-  for (const [id, unsub] of logListeners.entries()) {
-    if (!activeIds.has(id)) {
-      unsub();
-      logListeners.delete(id);
-      logsBySubject.delete(id);
-    }
-  }
-
-  for (const sub of subjects) {
-    if (logListeners.has(sub.id)) continue;
-    const q = query(
-      collection(db, "users", uid, "subjects", sub.id, "logs"),
-      orderBy("createdAt", "desc")
-    );
-    const unsub = onSnapshot(q, (snap) => {
-      logsBySubject.set(sub.id, snap.docs.map((d) => ({ id: d.id, ...d.data() })));
-      renderSubjects();
-    });
-    logListeners.set(sub.id, unsub);
-  }
-}
-
-function clearAllListeners() {
-  if (unsubscribeSubjects) {
-    unsubscribeSubjects();
-    unsubscribeSubjects = null;
-  }
-  if (unsubscribeLogs) {
-    unsubscribeLogs();
-    unsubscribeLogs = null;
-  }
-  for (const unsub of logListeners.values()) unsub();
-  logListeners.clear();
-  logsBySubject.clear();
-  subjectsCache = [];
+function clearSubs() {
+  unsubSubs?.(); unsubSubs = null; unsubLogs?.(); unsubLogs = null;
+  for (const u of logUnsubs.values()) u();
+  logUnsubs.clear(); logsMap.clear(); subs = [];
 }
 
 onAuthStateChanged(auth, (user) => {
-  clearAllListeners();
+  clearSubs();
   currentUser = user;
-
-  if (user) {
-    authSection.classList.add("hidden");
-    appSection.classList.remove("hidden");
-    userArea.classList.remove("hidden");
-    userEmail.textContent = user.email;
-
-    const q = query(collection(db, "users", user.uid, "subjects"), orderBy("createdAt", "desc"));
-    unsubscribeSubjects = onSnapshot(q, (snapshot) => {
-      subjectsCache = snapshot.docs.map((d) => ({ id: d.id, ...d.data() }));
-      syncLogListeners(user.uid, subjectsCache);
-      renderSubjects();
-    });
-  } else {
-    authSection.classList.remove("hidden");
-    appSection.classList.add("hidden");
-    userArea.classList.add("hidden");
-  }
+  if (!user) { $("authSection").classList.remove("hidden"); $("appSection").classList.add("hidden"); $("userArea").classList.add("hidden"); return; }
+  $("authSection").classList.add("hidden"); $("appSection").classList.remove("hidden"); $("userArea").classList.remove("hidden");
+  $("userEmail").textContent = user.email;
+  unsubSubs = onSnapshot(query(collection(db, "users", user.uid, "subjects"), orderBy("createdAt", "desc")), (snap) => {
+    subs = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
+    const ids = new Set(subs.map((s) => s.id));
+    for (const [id, u] of logUnsubs) if (!ids.has(id)) { u(); logUnsubs.delete(id); logsMap.delete(id); }
+    for (const s of subs) if (!logUnsubs.has(s.id)) {
+      logUnsubs.set(s.id, onSnapshot(query(collection(db, "users", user.uid, "subjects", s.id, "logs"), orderBy("createdAt", "desc")), (ls) => { logsMap.set(s.id, ls.docs.map((d) => ({ id: d.id, ...d.data() }))); render(); }));
+    }
+    render();
+  });
 });
