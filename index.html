@@ -1,0 +1,166 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>UniTrack — Attendance Tracker</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <div class="ambient-bg" aria-hidden="true">
+    <div class="wave wave-1"></div>
+    <div class="wave wave-2"></div>
+    <div class="glow glow-orange"></div>
+    <div class="glow glow-blue"></div>
+  </div>
+
+  <header class="topbar">
+    <div class="brand">
+      <span class="brand-mark">U</span>
+      <span class="brand-text">UniTrack</span>
+    </div>
+    <div class="actions">
+      <button id="themeToggle" class="btn-icon" type="button" title="Toggle theme">◐</button>
+      <div id="userArea" class="user-area hidden">
+        <span id="userEmail" class="user-email"></span>
+        <button id="logoutBtn" class="btn btn-outline btn-sm" type="button">Logout</button>
+      </div>
+    </div>
+  </header>
+
+  <main class="container">
+    <section id="authSection" class="auth-layout">
+      <div class="auth-hero">
+        <span class="eyebrow">80% RULE • CLOUD SYNC</span>
+        <h1>Track every lecture.<br />Stay <span>ahead</span>.</h1>
+        <p class="hero-copy">
+          Monitor your subjects, safe bunks, medical logs, and target percentages in one clean workspace.
+        </p>
+        <div class="hero-metrics">
+          <div class="mini-stat">
+            <strong>80%</strong>
+            <span>Target Engine</span>
+          </div>
+          <div class="mini-stat">
+            <strong>P / A / M</strong>
+            <span>Smart Logs</span>
+          </div>
+          <div class="mini-stat">
+            <strong>Cloud</strong>
+            <span>Per-User Vault</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="auth-card glass">
+        <div class="auth-tabs">
+          <button id="tabLogin" class="tab active" type="button">Login</button>
+          <button id="tabRegister" class="tab" type="button">Sign Up</button>
+        </div>
+
+        <form id="authForm">
+          <div class="field">
+            <label for="emailInput">University / Personal Email</label>
+            <input type="email" id="emailInput" placeholder="student@university.lk" autocomplete="email" required />
+          </div>
+          <div class="field">
+            <label for="passwordInput">Password</label>
+            <div class="password-wrap">
+              <input type="password" id="passwordInput" placeholder="At least 6 characters" minlength="6" autocomplete="current-password" required />
+              <button type="button" id="togglePassword" class="eye-btn" title="Show/Hide password">👁</button>
+            </div>
+          </div>
+          <p id="authError" class="error-msg" role="alert"></p>
+          <button type="submit" id="authSubmitBtn" class="btn btn-primary full">Login to UniTrack</button>
+        </form>
+      </div>
+    </section>
+
+    <section id="appSection" class="hidden">
+      <div class="summary-grid">
+        <div class="stat-card glass">
+          <span class="stat-label">Overall Attendance</span>
+          <span id="overallPct" class="stat-value">0%</span>
+        </div>
+        <div class="stat-card glass">
+          <span class="stat-label">Total Subjects</span>
+          <span id="totalSubjects" class="stat-value">0</span>
+        </div>
+        <div class="stat-card glass">
+          <span class="stat-label">Below Target</span>
+          <span id="belowTarget" class="stat-value danger-text">0</span>
+        </div>
+      </div>
+
+      <div class="section-header">
+        <div>
+          <h2>Your Subjects</h2>
+          <p class="section-sub">Real-time attendance calculation &amp; history</p>
+        </div>
+        <div class="header-actions">
+          <label class="inline-check">
+            <input type="checkbox" id="medicalCountsPresent" checked />
+            <span>Medical = Present</span>
+          </label>
+          <button id="openAddModal" class="btn btn-primary" type="button">+ Add Subject</button>
+        </div>
+      </div>
+
+      <div id="subjectsGrid" class="subjects-grid"></div>
+      <p id="emptyState" class="empty-state glass hidden">No subjects yet. Add your first subject to start tracking.</p>
+    </section>
+  </main>
+
+  <div id="subjectModal" class="modal hidden">
+    <div class="modal-content glass">
+      <div class="modal-header">
+        <h3>Add Subject</h3>
+        <button id="closeModal" class="btn-icon" type="button">✕</button>
+      </div>
+      <form id="subjectForm">
+        <div class="field">
+          <label for="subCode">Subject Code</label>
+          <input type="text" id="subCode" placeholder="e.g. ICT 2213" required />
+        </div>
+        <div class="field">
+          <label for="subName">Subject Name</label>
+          <input type="text" id="subName" placeholder="e.g. Computer Graphics" required />
+        </div>
+        <div class="field">
+          <label for="subTarget">Target Percentage (%)</label>
+          <input type="number" id="subTarget" value="80" min="1" max="100" required />
+        </div>
+        <div class="modal-actions">
+          <button type="button" id="cancelModal" class="btn btn-outline">Cancel</button>
+          <button type="submit" class="btn btn-primary">Save Subject</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <div id="historyModal" class="modal hidden">
+    <div class="modal-content modal-wide glass">
+      <div class="modal-header">
+        <h3 id="historyTitle">Attendance History</h3>
+        <button id="closeHistoryModal" class="btn-icon" type="button">✕</button>
+      </div>
+      <form id="logForm" class="log-form">
+        <input type="date" id="logDate" required />
+        <select id="logStatus">
+          <option value="present">Present</option>
+          <option value="absent">Absent</option>
+          <option value="medical">Medical</option>
+        </select>
+        <input type="text" id="logNote" placeholder="Note (optional)" />
+        <button type="submit" class="btn btn-primary btn-sm">Add Log</button>
+      </form>
+      <div id="historyList" class="history-list"></div>
+    </div>
+  </div>
+
+  <script type="module" src="./app.js"></script>
+</body>
+</html>
