@@ -12,10 +12,33 @@
 </head>
 <body>
   <div id="pageLoader" class="page-loader" aria-live="polite" aria-label="Loading UniTrack">
-    <div class="loader-box">
-      <div class="loader-mark">U</div>
-      <div class="loader-ring"></div>
-      <p class="loader-label">Loading UniTrack...</p>
+    <div class="infinity-loader">
+      <svg viewBox="0 0 220 100" class="infinity-svg" aria-hidden="true">
+        <defs>
+          <linearGradient id="infGrad" x1="0%" y1="0%" x2="100%" y2="0%">
+            <stop offset="0%" stop-color="#ff6a1a" />
+            <stop offset="50%" stop-color="#60a5fa" />
+            <stop offset="100%" stop-color="#ffffff" />
+          </linearGradient>
+          <filter id="infGlow" x="-30%" y="-30%" width="160%" height="160%">
+            <feGaussianBlur stdDeviation="5" result="blur" />
+            <feMerge>
+              <feMergeNode in="blur" />
+              <feMergeNode in="SourceGraphic" />
+            </feMerge>
+          </filter>
+        </defs>
+        <path
+          class="infinity-track"
+          d="M62 50 C62 24, 98 24, 110 50 C122 76, 158 76, 158 50 C158 24, 122 24, 110 50 C98 76, 62 76, 62 50 Z"
+        />
+        <path
+          class="infinity-beam"
+          filter="url(#infGlow)"
+          d="M62 50 C62 24, 98 24, 110 50 C122 76, 158 76, 158 50 C158 24, 122 24, 110 50 C98 76, 62 76, 62 50 Z"
+        />
+      </svg>
+      <span class="loader-text">Loading...</span>
     </div>
   </div>
 
