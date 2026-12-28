@@ -1,6 +1,6 @@
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
 import { getAuth, onAuthStateChanged, signInWithEmailAndPassword, createUserWithEmailAndPassword, signOut } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
-import { getFirestore, collection, addDoc, updateDoc, deleteDoc, doc, onSnapshot, query, orderBy, getDocs } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+import { getFirestore, collection, addDoc, updateDoc, deleteDoc, doc, setDoc, getDoc, onSnapshot, query, orderBy, getDocs } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 
 const firebaseConfig = {
   apiKey: "AIzaSyCakEbU64_4sMhEA28_0ZVzLEuiB9s0G_o",
@@ -18,6 +18,7 @@ const db = getFirestore(app);
 
 const $ = (id) => document.getElementById(id);
 const esc = (s = "") => String(s).replace(/[&<>"']/g, (m) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[m]));
+const norm = (s = "") => String(s).trim().toLowerCase().replace(/\s+/g, " ");
 const today = () => new Date().toISOString().slice(0, 10);
 
 let isRegister = false;
@@ -70,14 +71,30 @@ $("authForm")?.addEventListener("submit", async (e) => {
   e.preventDefault();
   $("authError").textContent = "";
   $("authSubmitBtn").disabled = true;
-  const email = $("emailInput").value.trim();
+
+  const email = $("emailInput").value.trim().toLowerCase();
   const pass = $("passwordInput").value;
+
   try {
-    if (isRegister) await createUserWithEmailAndPassword(auth, email, pass);
-    else await signInWithEmailAndPassword(auth, email, pass);
+    if (isRegister) {
+      const cred = await createUserWithEmailAndPassword(auth, email, pass);
+      const profileRef = doc(db, "users", cred.user.uid);
+      const existing = await getDoc(profileRef);
+      if (existing.exists()) {
+        throw new Error("An account with this user profile already exists.");
+      }
+      await setDoc(profileRef, { email, createdAt: Date.now() });
+    } else {
+      await signInWithEmailAndPassword(auth, email, pass);
+    }
     $("authForm").reset();
   } catch (err) {
-    $("authError").textContent = (err?.message || "Auth failed").replace("Firebase: ", "");
+    const code = err?.code || "";
+    if (code === "auth/email-already-in-use") {
+      $("authError").textContent = "This email is already registered. Please switch to Login.";
+    } else {
+      $("authError").textContent = (err?.message || "Auth failed").replace("Firebase: ", "");
+    }
   } finally {
     $("authSubmitBtn").disabled = false;
   }
@@ -90,8 +107,30 @@ $("confirmLogoutBtn")?.addEventListener("click", async () => {
   await signOut(auth);
 });
 
+$("resetAccountBtn")?.addEventListener("click", () => $("resetAccountModal").classList.remove("hidden"));
+$("cancelResetBtn")?.addEventListener("click", () => $("resetAccountModal").classList.add("hidden"));
+$("confirmResetBtn")?.addEventListener("click", async () => {
+  if (!currentUser) return;
+  $("confirmResetBtn").disabled = true;
+  try {
+    const subSnap = await getDocs(collection(db, "users", currentUser.uid, "subjects"));
+    for (const sDoc of subSnap.docs) {
+      const logSnap = await getDocs(collection(db, "users", currentUser.uid, "subjects", sDoc.id, "logs"));
+      await Promise.all(logSnap.docs.map((d) => deleteDoc(d.ref)));
+      await deleteDoc(sDoc.ref);
+    }
+    logsMap.clear();
+    subs = [];
+    render();
+    $("resetAccountModal").classList.add("hidden");
+  } finally {
+    $("confirmResetBtn").disabled = false;
+  }
+});
+
 function openSubjectModal(sub = null) {
   editingSubId = sub ? sub.id : null;
+  $("subjectError").textContent = "";
   $("subjectModalTitle").textContent = sub ? "Edit Subject" : "Add Subject";
   $("subjectSubmitBtn").textContent = sub ? "Update Subject" : "Save Subject";
   $("subCode").value = sub ? sub.code : "";
@@ -133,6 +172,22 @@ $("confirmDeleteBtn")?.addEventListener("click", async () => {
 $("subjectForm")?.addEventListener("submit", async (e) => {
   e.preventDefault();
   if (!currentUser) return;
+  $("subjectError").textContent = "";
+
+  const code = $("subCode").value.trim();
+  const name = $("subName").value.trim();
+  const codeKey = norm(code);
+  const nameKey = norm(name);
+
+  const duplicate = subs.find((s) => {
+    if (editingSubId && s.id === editingSubId) return false;
+    return norm(s.code) === codeKey || norm(s.name) === nameKey;
+  });
+
+  if (duplicate) {
+    $("subjectError").textContent = `Duplicate subject: "${duplicate.code} — ${duplicate.name}" already exists.`;
+    return;
+  }
 
   const baseTotal = Math.max(0, Math.floor(Number($("subBaseTotal").value) || 0));
   const rawPct = $("subBasePct").value;
@@ -144,8 +199,8 @@ $("subjectForm")?.addEventListener("submit", async (e) => {
   }
 
   const payload = {
-    code: $("subCode").value.trim(),
-    name: $("subName").value.trim(),
+    code,
+    name,
     target: Math.min(100, Math.max(1, Number($("subTarget").value) || 80)),
     baseTotal,
     basePresent
@@ -248,16 +303,18 @@ function render() {
       <div class="progress-track"><div class="progress-fill ${low ? "low" : ""}" style="width:${pct}%"></div></div>
       <div class="sub-meta"><span>Counted: ${present} / ${total}</span><span>Target: ${sub.target}%</span></div>
       <div class="sub-hint">${esc(hint(present, total, sub.target))}</div>
-      <div class="sub-actions-4">
-        <button class="btn btn-present btn-sm" data-a="present">+ P</button>
-        <button class="btn btn-absent btn-sm" data-a="absent">+ A</button>
-        <button class="btn btn-medical btn-sm" data-a="medical">+ M</button>
-        <button class="btn btn-edit btn-sm" data-a="edit" title="Edit">✎</button>
-        <button class="btn btn-delete btn-sm" data-a="del" title="Delete">🗑</button>
+      <div class="attendance-actions">
+        <button class="btn btn-present btn-sm" data-a="present">Present</button>
+        <button class="btn btn-absent btn-sm" data-a="absent">Absent</button>
+        <button class="btn btn-medical btn-sm" data-a="medical">Medical</button>
       </div>
       <div class="sub-secondary">
         <button class="btn btn-outline btn-sm" data-a="hist">History (${logs.length})</button>
-        <button class="btn btn-outline btn-sm" data-a="undo" ${logs.length ? "" : "disabled"}>Undo Last</button>
+        <div class="sub-secondary-right">
+          <button class="btn btn-outline btn-sm" data-a="undo" ${logs.length ? "" : "disabled"}>Undo Last</button>
+          <button class="btn btn-edit btn-sm" data-a="edit" title="Edit">✎</button>
+          <button class="btn btn-delete btn-sm" data-a="del" title="Delete">🗑</button>
+        </div>
       </div>`;
 
     card.querySelector('[data-a="present"]').onclick = () => addLog(sub.id, "present");
