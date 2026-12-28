@@ -163,7 +163,8 @@ body {
 .actions, .user-area {
   display: flex;
   align-items: center;
-  gap: 0.75rem;
+  gap: 0.6rem;
+  flex-wrap: wrap;
 }
 
 .user-email {
@@ -172,7 +173,7 @@ body {
   display: none;
 }
 
-@media (min-width: 640px) {
+@media (min-width: 720px) {
   .user-email { display: inline; }
 }
 
@@ -180,7 +181,7 @@ body {
   position: relative;
   z-index: 1;
   width: 100%;
-  max-width: 1060px;
+  max-width: 1080px;
   margin: 0 auto;
   padding: 2rem 1.5rem 2.5rem;
   flex: 1;
@@ -378,7 +379,7 @@ body {
 
 .btn:active:not(:disabled) { transform: scale(0.98); }
 .btn:disabled { opacity: 0.45; cursor: not-allowed; }
-.btn-sm { padding: 0.45rem 0.8rem; font-size: 0.82rem; border-radius: 9px; }
+.btn-sm { padding: 0.5rem 0.85rem; font-size: 0.82rem; border-radius: 9px; }
 .btn.full { width: 100%; }
 
 .btn-primary {
@@ -404,6 +405,8 @@ body {
 }
 
 .btn-outline:hover:not(:disabled) { background: var(--surface-2); }
+.danger-outline { border-color: rgba(239, 68, 68, 0.4); color: var(--danger); }
+.danger-outline:hover:not(:disabled) { background: rgba(239, 68, 68, 0.12); }
 
 .btn-icon {
   background: var(--surface-2);
@@ -460,7 +463,7 @@ body {
 
 .subjects-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(310px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(330px, 1fr));
   gap: 1.15rem;
 }
 
@@ -496,14 +499,30 @@ body {
   border: 1px solid var(--border);
 }
 
-.sub-actions-4 { display: grid; grid-template-columns: repeat(3, 1fr) auto auto; gap: 0.4rem; }
-.sub-secondary { display: flex; justify-content: space-between; gap: 0.5rem; }
+.attendance-actions {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 0.45rem;
+}
+
+.sub-secondary {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 0.45rem;
+  flex-wrap: wrap;
+}
+
+.sub-secondary-right {
+  display: flex;
+  gap: 0.4rem;
+}
 
 .btn-present { background: rgba(34, 197, 94, 0.14); color: var(--success); border: 1px solid rgba(34, 197, 94, 0.35); }
 .btn-absent { background: rgba(239, 68, 68, 0.14); color: var(--danger); border: 1px solid rgba(239, 68, 68, 0.35); }
 .btn-medical { background: rgba(234, 179, 8, 0.14); color: var(--warning); border: 1px solid rgba(234, 179, 8, 0.35); }
-.btn-edit { background: rgba(59, 130, 246, 0.14); color: var(--accent-2); border: 1px solid rgba(59, 130, 246, 0.35); padding: 0.45rem 0.62rem; }
-.btn-delete { background: transparent; color: var(--muted); border: 1px solid var(--border); padding: 0.45rem 0.62rem; }
+.btn-edit { background: rgba(59, 130, 246, 0.14); color: var(--accent-2); border: 1px solid rgba(59, 130, 246, 0.35); padding: 0.45rem 0.65rem; }
+.btn-delete { background: transparent; color: var(--muted); border: 1px solid var(--border); padding: 0.45rem 0.65rem; }
 .btn-delete:hover:not(:disabled) { color: var(--danger); border-color: var(--danger); }
 
 .empty-state {
@@ -543,7 +562,7 @@ body {
 .modal-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 1.2rem; }
 .modal-actions { display: flex; justify-content: flex-end; gap: 0.65rem; margin-top: 1.2rem; }
 
-.confirm-modal { max-width: 380px; text-align: center; padding: 2rem 1.75rem 1.6rem; }
+.confirm-modal { max-width: 390px; text-align: center; padding: 2rem 1.75rem 1.6rem; }
 .confirm-modal h3 { font-size: 1.22rem; margin-bottom: 0.45rem; }
 .confirm-text { color: var(--muted); font-size: 0.9rem; line-height: 1.5; margin-bottom: 1.45rem; }
 .confirm-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 0.7rem; }
@@ -626,6 +645,7 @@ body {
 @media (max-width: 560px) {
   .log-form { grid-template-columns: 1fr; }
   .two-col { grid-template-columns: 1fr; }
+  .attendance-actions { grid-template-columns: 1fr; }
 }
 
 .hidden { display: none !important; }
