@@ -3,7 +3,7 @@ import { getAuth, onAuthStateChanged, signInWithEmailAndPassword, createUserWith
 import { getFirestore, collection, addDoc, updateDoc, deleteDoc, doc, onSnapshot, query, orderBy, getDocs } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 
 const firebaseConfig = {
-  apiKey: "AIzaSyCakEbU64_4sMhEA28_0ZVZLEuiB9s0G_o",
+  apiKey: "AIzaSyCakEbU64_4sMhEA28_0ZVzLEuiB9s0G_o",
   authDomain: "unitrack-attendance-2d9a1.firebaseapp.com",
   projectId: "unitrack-attendance-2d9a1",
   storageBucket: "unitrack-attendance-2d9a1.firebasestorage.app",
