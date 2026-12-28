@@ -21,6 +21,25 @@ const esc = (s = "") => String(s).replace(/[&<>"']/g, (m) => ({ "&": "&amp;", "<
 const norm = (s = "") => String(s).trim().toLowerCase().replace(/\s+/g, " ");
 const today = () => new Date().toISOString().slice(0, 10);
 
+let loaderDone = false;
+const loaderStart = Date.now();
+function hideLoader() {
+  if (loaderDone) return;
+  const elapsed = Date.now() - loaderStart;
+  const wait = Math.max(0, 750 - elapsed);
+  setTimeout(() => {
+    if (loaderDone) return;
+    loaderDone = true;
+    const loader = $("pageLoader");
+    if (!loader) return;
+    loader.classList.add("is-hidden");
+    setTimeout(() => loader.remove(), 420);
+  }, wait);
+}
+
+window.addEventListener("load", () => setTimeout(hideLoader, 350));
+setTimeout(hideLoader, 1600);
+
 let isRegister = false;
 let currentUser = null;
 let unsubSubs = null;
@@ -31,6 +50,37 @@ let pendingDeleteSub = null;
 let subs = [];
 const logUnsubs = new Map();
 const logsMap = new Map();
+
+function friendlyAuthMessage(err, registering) {
+  const code = err?.code || "";
+  if (code === "auth/email-already-in-use") {
+    return "An account with this email already exists. Try logging in instead.";
+  }
+  if (code === "auth/invalid-email") {
+    return "Please enter a valid email address.";
+  }
+  if (code === "auth/weak-password") {
+    return "Choose a password with at least 6 characters.";
+  }
+  if (
+    code === "auth/invalid-credential" ||
+    code === "auth/wrong-password" ||
+    code === "auth/user-not-found"
+  ) {
+    return registering
+      ? "Could not create this account. Check your email and password."
+      : "Email or password didn't match. Please try again.";
+  }
+  if (code === "auth/too-many-requests") {
+    return "Too many attempts. Wait a moment and try again.";
+  }
+  if (code === "auth/network-request-failed") {
+    return "Connection issue. Check your internet and try again.";
+  }
+  return registering
+    ? "Couldn't create your account right now. Please try again."
+    : "Couldn't sign you in right now. Please try again.";
+}
 
 document.documentElement.setAttribute("data-theme", localStorage.getItem("theme") || "dark");
 if ($("medicalCountsPresent")) $("medicalCountsPresent").checked = localStorage.getItem("medAsPresent") !== "false";
@@ -81,7 +131,7 @@ $("authForm")?.addEventListener("submit", async (e) => {
       const profileRef = doc(db, "users", cred.user.uid);
       const existing = await getDoc(profileRef);
       if (existing.exists()) {
-        throw new Error("An account with this user profile already exists.");
+        throw { code: "auth/email-already-in-use" };
       }
       await setDoc(profileRef, { email, createdAt: Date.now() });
     } else {
@@ -89,12 +139,7 @@ $("authForm")?.addEventListener("submit", async (e) => {
     }
     $("authForm").reset();
   } catch (err) {
-    const code = err?.code || "";
-    if (code === "auth/email-already-in-use") {
-      $("authError").textContent = "This email is already registered. Please switch to Login.";
-    } else {
-      $("authError").textContent = (err?.message || "Auth failed").replace("Firebase: ", "");
-    }
+    $("authError").textContent = friendlyAuthMessage(err, isRegister);
   } finally {
     $("authSubmitBtn").disabled = false;
   }
@@ -185,7 +230,7 @@ $("subjectForm")?.addEventListener("submit", async (e) => {
   });
 
   if (duplicate) {
-    $("subjectError").textContent = `Duplicate subject: "${duplicate.code} — ${duplicate.name}" already exists.`;
+    $("subjectError").textContent = "This subject or code is already in your list.";
     return;
   }
 
@@ -355,6 +400,7 @@ onAuthStateChanged(auth, (user) => {
     $("authSection").classList.remove("hidden");
     $("appSection").classList.add("hidden");
     $("userArea").classList.add("hidden");
+    hideLoader();
     return;
   }
   $("authSection").classList.add("hidden");
@@ -372,5 +418,6 @@ onAuthStateChanged(auth, (user) => {
       }));
     }
     render();
-  });
+    hideLoader();
+  }, () => hideLoader());
 });
