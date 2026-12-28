@@ -90,23 +90,6 @@ $("confirmLogoutBtn")?.addEventListener("click", async () => {
   await signOut(auth);
 });
 
-$("subBasePct")?.addEventListener("input", () => {
-  const total = Number($("subBaseTotal").value) || 0;
-  const pct = Number($("subBasePct").value);
-  if (total > 0 && $("subBasePct").value !== "" && !Number.isNaN(pct)) {
-    const clamped = Math.min(100, Math.max(0, pct));
-    $("subBasePresent").value = Math.round((clamped / 100) * total);
-  }
-});
-
-$("subBaseTotal")?.addEventListener("input", () => {
-  const total = Number($("subBaseTotal").value) || 0;
-  const pct = Number($("subBasePct").value);
-  if (total > 0 && $("subBasePct").value !== "" && !Number.isNaN(pct)) {
-    $("subBasePresent").value = Math.round((Math.min(100, Math.max(0, pct)) / 100) * total);
-  }
-});
-
 function openSubjectModal(sub = null) {
   editingSubId = sub ? sub.id : null;
   $("subjectModalTitle").textContent = sub ? "Edit Subject" : "Add Subject";
@@ -114,10 +97,10 @@ function openSubjectModal(sub = null) {
   $("subCode").value = sub ? sub.code : "";
   $("subName").value = sub ? sub.name : "";
   $("subTarget").value = sub ? sub.target : 80;
+
   const baseTotal = sub ? Number(sub.baseTotal || 0) : 0;
   const basePresent = sub ? Number(sub.basePresent || 0) : 0;
   $("subBaseTotal").value = baseTotal;
-  $("subBasePresent").value = basePresent;
   $("subBasePct").value = baseTotal > 0 ? Math.round((basePresent / baseTotal) * 1000) / 10 : "";
   $("subjectModal").classList.remove("hidden");
 }
@@ -150,9 +133,15 @@ $("confirmDeleteBtn")?.addEventListener("click", async () => {
 $("subjectForm")?.addEventListener("submit", async (e) => {
   e.preventDefault();
   if (!currentUser) return;
+
   const baseTotal = Math.max(0, Math.floor(Number($("subBaseTotal").value) || 0));
-  const rawPresent = Math.max(0, Math.floor(Number($("subBasePresent").value) || 0));
-  const basePresent = Math.min(rawPresent, baseTotal);
+  const rawPct = $("subBasePct").value;
+  let basePresent = 0;
+
+  if (baseTotal > 0 && rawPct !== "") {
+    const pct = Math.min(100, Math.max(0, Number(rawPct) || 0));
+    basePresent = Math.min(baseTotal, Math.max(0, Math.round((pct / 100) * baseTotal)));
+  }
 
   const payload = {
     code: $("subCode").value.trim(),
