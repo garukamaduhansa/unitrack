@@ -232,4 +232,210 @@ function getStatusHint(present, total, target) {
       : "Right on the edge. Attend the next class.";
   }
 
-  const needed = Math.ceil((ratio * total - present
+  const needed = Math.ceil((ratio * total - present) / (1 - ratio));
+  return `Attend next ${needed} class${needed > 1 ? "es" : ""} in a row to reach ${target}%.`;
+}
+
+function openHistory(sub) {
+  activeHistorySubject = sub;
+  historyTitle.textContent = `${sub.code} — History`;
+  logDate.value = todayStr();
+  logStatus.value = "present";
+  logNote.value = "";
+  historyModal.classList.remove("hidden");
+
+  if (unsubscribeLogs) unsubscribeLogs();
+  const q = query(
+    collection(db, "users", currentUser.uid, "subjects", sub.id, "logs"),
+    orderBy("createdAt", "desc")
+  );
+  unsubscribeLogs = onSnapshot(q, (snap) => {
+    const logs = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
+    logsBySubject.set(sub.id, logs);
+    renderHistoryList(sub.id, logs);
+    renderSubjects();
+  });
+}
+
+function renderHistoryList(subId, logs) {
+  if (!logs.length) {
+    historyList.innerHTML = `<p class="muted">No logs recorded yet.</p>`;
+    return;
+  }
+  historyList.innerHTML = logs
+    .map(
+      (l) => `
+      <div class="history-item">
+        <div>
+          <span class="badge ${escapeHtml(l.status)}">${escapeHtml(l.status)}</span>
+          <strong>${escapeHtml(l.date)}</strong>
+          ${l.note ? `<span class="muted"> — ${escapeHtml(l.note)}</span>` : ""}
+        </div>
+        <button class="btn btn-delete btn-sm" data-log-id="${escapeHtml(l.id)}">✕</button>
+      </div>
+    `
+    )
+    .join("");
+
+  historyList.querySelectorAll("[data-log-id]").forEach((btn) => {
+    btn.addEventListener("click", async () => {
+      await deleteDoc(
+        doc(db, "users", currentUser.uid, "subjects", subId, "logs", btn.dataset.logId)
+      );
+    });
+  });
+}
+
+logForm?.addEventListener("submit", async (e) => {
+  e.preventDefault();
+  if (!activeHistorySubject) return;
+  await addAttendanceLog(
+    activeHistorySubject.id,
+    logStatus.value,
+    logDate.value,
+    logNote.value
+  );
+  logNote.value = "";
+});
+
+function renderSubjects() {
+  subjectsGrid.innerHTML = "";
+  emptyState.classList.toggle("hidden", subjectsCache.length > 0);
+  totalSubjectsEl.textContent = subjectsCache.length;
+
+  let sumPresent = 0;
+  let sumTotal = 0;
+  let belowCount = 0;
+
+  subjectsCache.forEach((sub) => {
+    const logs = logsBySubject.get(sub.id) || [];
+    const { present, total } = computeStats(logs);
+    sumPresent += present;
+    sumTotal += total;
+
+    const pct = total > 0 ? Math.round((present / total) * 100) : 0;
+    const isLow = total > 0 && pct < sub.target;
+    if (isLow) belowCount++;
+
+    const card = document.createElement("div");
+    card.className = "subject-card glass";
+    card.innerHTML = `
+      <div class="subject-top">
+        <div>
+          <div class="sub-code">${escapeHtml(sub.code)}</div>
+          <div class="sub-name">${escapeHtml(sub.name)}</div>
+        </div>
+        <div class="pct-badge ${isLow ? "danger-text" : "success-text"}">${pct}%</div>
+      </div>
+      <div class="progress-track">
+        <div class="progress-fill ${isLow ? "low" : ""}" style="width: ${pct}%"></div>
+      </div>
+      <div class="sub-meta">
+        <span>Counted: ${present} / ${total}</span>
+        <span>Target: ${sub.target}%</span>
+      </div>
+      <div class="sub-hint">${escapeHtml(getStatusHint(present, total, sub.target))}</div>
+      <div class="sub-actions-4">
+        <button class="btn btn-present btn-sm" data-action="present">+ P</button>
+        <button class="btn btn-absent btn-sm" data-action="absent">+ A</button>
+        <button class="btn btn-medical btn-sm" data-action="medical">+ M</button>
+        <button class="btn btn-delete btn-sm" data-action="delete" title="Delete">✕</button>
+      </div>
+      <div class="sub-secondary">
+        <button class="btn btn-outline btn-sm" data-action="history">History (${logs.length})</button>
+        <button class="btn btn-outline btn-sm" data-action="undo" ${logs.length ? "" : "disabled"}>Undo Last</button>
+      </div>
+    `;
+
+    card.querySelector('[data-action="present"]').addEventListener("click", () =>
+      addAttendanceLog(sub.id, "present")
+    );
+    card.querySelector('[data-action="absent"]').addEventListener("click", () =>
+      addAttendanceLog(sub.id, "absent")
+    );
+    card.querySelector('[data-action="medical"]').addEventListener("click", () =>
+      addAttendanceLog(sub.id, "medical")
+    );
+    card.querySelector('[data-action="history"]').addEventListener("click", () => openHistory(sub));
+    card.querySelector('[data-action="undo"]').addEventListener("click", async () => {
+      const latest = logsBySubject.get(sub.id)?.[0];
+      if (!latest) return;
+      await deleteDoc(doc(db, "users", currentUser.uid, "subjects", sub.id, "logs", latest.id));
+    });
+    card.querySelector('[data-action="delete"]').addEventListener("click", async () => {
+      if (!confirm(`Delete ${sub.code} and all its logs?`)) return;
+      const logSnap = await getDocs(collection(db, "users", currentUser.uid, "subjects", sub.id, "logs"));
+      await Promise.all(logSnap.docs.map((d) => deleteDoc(d.ref)));
+      await deleteDoc(doc(db, "users", currentUser.uid, "subjects", sub.id));
+    });
+
+    subjectsGrid.appendChild(card);
+  });
+
+  const overall = sumTotal > 0 ? Math.round((sumPresent / sumTotal) * 100) : 0;
+  overallPctEl.textContent = `${overall}%`;
+  belowTargetEl.textContent = belowCount;
+}
+
+function syncLogListeners(uid, subjects) {
+  const activeIds = new Set(subjects.map((s) => s.id));
+
+  for (const [id, unsub] of logListeners.entries()) {
+    if (!activeIds.has(id)) {
+      unsub();
+      logListeners.delete(id);
+      logsBySubject.delete(id);
+    }
+  }
+
+  for (const sub of subjects) {
+    if (logListeners.has(sub.id)) continue;
+    const q = query(
+      collection(db, "users", uid, "subjects", sub.id, "logs"),
+      orderBy("createdAt", "desc")
+    );
+    const unsub = onSnapshot(q, (snap) => {
+      logsBySubject.set(sub.id, snap.docs.map((d) => ({ id: d.id, ...d.data() })));
+      renderSubjects();
+    });
+    logListeners.set(sub.id, unsub);
+  }
+}
+
+function clearAllListeners() {
+  if (unsubscribeSubjects) {
+    unsubscribeSubjects();
+    unsubscribeSubjects = null;
+  }
+  if (unsubscribeLogs) {
+    unsubscribeLogs();
+    unsubscribeLogs = null;
+  }
+  for (const unsub of logListeners.values()) unsub();
+  logListeners.clear();
+  logsBySubject.clear();
+  subjectsCache = [];
+}
+
+onAuthStateChanged(auth, (user) => {
+  clearAllListeners();
+  currentUser = user;
+
+  if (user) {
+    authSection.classList.add("hidden");
+    appSection.classList.remove("hidden");
+    userArea.classList.remove("hidden");
+    userEmail.textContent = user.email;
+
+    const q = query(collection(db, "users", user.uid, "subjects"), orderBy("createdAt", "desc"));
+    unsubscribeSubjects = onSnapshot(q, (snapshot) => {
+      subjectsCache = snapshot.docs.map((d) => ({ id: d.id, ...d.data() }));
+      syncLogListeners(user.uid, subjectsCache);
+      renderSubjects();
+    });
+  } else {
+    authSection.classList.remove("hidden");
+    appSection.classList.add("hidden");
+    userArea.classList.add("hidden");
+  }
+});
